@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>GP de Performance - MAIO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Scripts do Firebase v8 -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        .ranking-item { transition: all 1.2s ease-in-out; }
+        .gold { background: linear-gradient(90deg, #1e1b00 0%, #423b01 100%); border-left: 15px solid #ffd700 !important; }
+        .silver { background: linear-gradient(90deg, #1a1a1a 0%, #333333 100%); border-left: 15px solid #c0c0c0 !important; }
+        .bronze { background: linear-gradient(90deg, #1a0f00 0%, #2d1a01 100%); border-left: 15px solid #cd7f32 !important; }
+        @keyframes drive { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(12px); } }
+        .car-anim { display: inline-block; animation: drive 1.2s infinite ease-in-out; font-size: 2.8rem; }
+        .col-header { font-weight: 900; font-size: 1rem; display: flex; align-items: center; justify-content: center; height: 50px; text-align: center; }
+    </style>
+</head>
+<body class="bg-black text-white p-4 h-screen overflow-hidden font-sans flex flex-col">
+    
+    <div class="flex justify-between items-center mb-6 border-b-4 border-slate-900 pb-4">
+        <h1 class="text-6xl font-[1000] italic uppercase tracking-tighter text-white">
+            GP PERFORMANCE <span class="text-blue-500">MAIO</span>
+        </h1>
+        <div class="text-right flex items-center gap-8">
+            <div id="clock" class="text-6xl font-mono text-white font-black tracking-tighter"></div>
+            <div id="date" class="text-2xl font-mono text-slate-500 uppercase italic font-bold"></div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-12 gap-3 px-6 mb-3">
+        <div class="col-span-3 text-2xl font-[1000] text-slate-400 uppercase tracking-tighter self-center">Consultor</div>
+        <div class="col-span-1 col-header text-slate-300 bg-slate-800 rounded-lg">REV</div>
+        <div class="col-span-2 col-header text-blue-900 bg-blue-400 rounded-lg">TOTAL PENETRATION</div>
+        <div class="col-span-2 col-header text-green-900 bg-green-400 rounded-lg">TKM PENETRATION</div>
+        <div class="col-span-1 col-header text-yellow-500 border-2 border-yellow-500 rounded-lg bg-yellow-500/10">HGSI</div>
+        <div class="col-span-2 col-header text-slate-200 border-2 border-slate-700 rounded-lg">META PESQUISAS %</div>
+        <div class="col-span-1 col-header text-slate-600">M.O</div>
+    </div>
+
+    <div id="display-list" class="flex flex-col gap-2 flex-grow"></div>
+
+    <script>
+        // Suas chaves configuradas aqui também:
+        const firebaseConfig = {
+            apiKey: "AIzaSyAsR4uaTNva2K3pkfReHbn2vqMB3PFJUXw",
+            authDomain: "gp-performance-cbd27.firebaseapp.com",
+            databaseURL: "https://gp-performance-cbd27-default-rtdb.firebaseio.com",
+            projectId: "gp-performance-cbd27",
+            storageBucket: "gp-performance-cbd27.firebasestorage.app",
+            messagingSenderId: "908463183442",
+            appId: "1:908463183442:web:3fc589dcdcb0615e0d318b"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database().ref('ranking_data');
+
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'});
+            document.getElementById('date').innerText = now.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' });
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        db.on('value', (snapshot) => {
+            const rawData = snapshot.val();
+            const container = document.getElementById('display-list');
+            container.innerHTML = '';
+
+            if(!rawData) return;
+
+            const data = Object.keys(rawData).map(key => rawData[key]);
+
+            data.sort((a, b) => {
+                const tkmA = a.rev_und > 0 ? (a.serv_adic + a.emb_oficina) / a.rev_und : 0;
+                const tkmB = b.rev_und > 0 ? (b.serv_adic + b.emb_oficina) / b.rev_und : 0;
+                return tkmB - tkmA;
+            });
+
+            data.forEach((c, i) => {
+                let rankStyle = 'bg-slate-900/40 border-l-4 border-slate-800';
+                let medal = `<span class="text-slate-700 text-4xl">#${i+1}</span>`;
+                let car = '';
+
+                if (i === 0) { rankStyle = 'gold'; medal = '🥇'; car = '<span class="car-anim ml-4">🏎️</span>'; }
+                else if (i === 1) { rankStyle = 'silver'; medal = '🥈'; }
+                else if (i === 2) { rankStyle = 'bronze'; medal = '🥉'; }
+
+                const totalPen = c.serv_adic + c.emb_oficina;
+                const tkm = c.rev_und > 0 ? totalPen / c.rev_und : 0;
+                
+                let hgsiColor = 'text-red-600'; 
+                if (c.hgsi >= 970) hgsiColor = 'text-green-400'; 
+                else if (c.hgsi >= 950) hgsiColor = 'text-yellow-400'; 
+
+                const atingimento = c.meta_pesquisas > 0 ? (c.pesquisas / c.meta_pesquisas) * 100 : 0;
+                let pesqColor = 'text-red-600';
+                if (atingimento >= 100) pesqColor = 'text-green-400';
+                else if (atingimento >= 80) pesqColor = 'text-yellow-400';
+
+                container.innerHTML += `
+                    <div class="ranking-item ${rankStyle} p-3 rounded-r-2xl grid grid-cols-12 gap-3 items-center flex-grow">
+                        <div class="col-span-3 flex items-center gap-5 min-w-0">
+                            <span class="text-5xl font-black">${medal}</span>
+                            <div class="flex flex-col min-w-0">
+                                <span class="text-4xl font-[1000] uppercase truncate text-white leading-none tracking-tighter">${c.name}</span>
+                                <span class="text-xs text-slate-500 font-bold uppercase tracking-widest mt-1">${c.store}</span>
+                            </div>
+                            ${car}
+                        </div>
+                        <div class="col-span-1 text-center text-3xl font-mono font-bold text-slate-500">${c.rev_und}</div>
+                        <div class="col-span-2 text-center text-3xl font-mono text-blue-300 font-black italic">R$ ${totalPen.toLocaleString('pt-BR')}</div>
+                        <div class="col-span-2 text-center text-6xl font-[1000] text-green-400 italic tracking-tighter">R$ ${tkm.toFixed(0)}</div>
+                        <div class="col-span-1 text-center text-5xl font-black ${hgsiColor}">${c.hgsi}</div>
+                        <div class="col-span-2 text-center text-5xl font-[1000] ${pesqColor}">
+                            ${atingimento.toFixed(0)}<span class="text-2xl">%</span>
+                        </div>
+                        <div class="col-span-1 text-center text-2xl font-bold text-slate-800 italic">R$ ${c.mo_rev.toFixed(0)}</div>
+                    </div>
+                `;
+            });
+        });
+    </script>
+</body>
+</html>
